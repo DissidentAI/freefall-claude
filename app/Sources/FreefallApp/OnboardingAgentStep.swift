@@ -141,6 +141,15 @@ extension OnboardingView {
                 .background(RoundedRectangle(cornerRadius: 14).fill(OB.card))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(OB.line, lineWidth: 1))
             }
+            if claudeOpen {
+                VStack(alignment: .leading, spacing: 6) {
+                    ClaudePlanRow()
+                    Text("Freefall still needs its own model for push to talk: pick one here too. While it is the Demo model, Freefall only simulates Claude's steps (dry run).")
+                        .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 14).fill(OB.card))
+            }
             if !checkingAccounts, [.signedOut, .apiKeyOnly].contains(state.agentAccounts[.codex]) || state.chatgptSigningIn != .idle {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Codex is on this Mac but not signed in with ChatGPT. Sign in to use your ChatGPT plan, with no API key.")
@@ -165,7 +174,7 @@ extension OnboardingView {
         let selected: Bool = {
             switch cli.route {
             case .provider(let name): return state.provider == name
-            case .manual: return false
+            case .manual, .connectClaude: return false
             }
         }()
         return HStack(spacing: 12) {
@@ -205,6 +214,8 @@ extension OnboardingView {
         case .manual(let name):
             pick(name)
             withAnimation(pageAnimation) { manualOpen = true }
+        case .connectClaude:
+            withAnimation(pageAnimation) { claudeOpen.toggle() }
         }
     }
 

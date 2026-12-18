@@ -52,6 +52,12 @@ GUIDE_HISTORY = 6  # earlier question/answer pairs a Guide follow-up sees
 # Planners with a local process to start before the first request (Codex's
 # app-server). HTTP providers already reuse one pooled connection.
 WARM_VENDORS = {"chatgpt", "codex"}
+# The MCP server's no-API mode (`freefall mcp --no-api`) sends these operations
+# wrapped as {"op": "no_api", "inner": <op>}. A brain from before that mode
+# answers "unknown operation", so an old brain can never run them without the
+# no-API checks (fail closed).
+NO_API_OP = "no_api"
+NO_API_OPS = frozenset({"run_task", "act", "decide"})
 TASK_HISTORY = 6  # earlier requests and how they ended, for follow-ups ("that game", "under that")
 HISTORY_TTL_S = 30 * 60  # an earlier task is context for half an hour
 MAX_MEMORY_CHARS = 2000
@@ -981,9 +987,10 @@ class Session:
 
         return get_pointer(self.cfg.pointer, self.cfg)
 
-    def brain(self, provider=None, decider=None, planning=False, model=None):
+    def brain(self, provider=None, decider=None, planning=False, model=None, pointer=True):
         """planning=True: the provider writes the lines (a task), not the owner (`act`).
-        model: a provider object to use instead of building one (instant commands)."""
+        model: a provider object to use instead of building one (instant commands).
+        pointer=False: no pointer lane (MCP no-API mode: its model may bill an API key)."""
         cfg = self.cfg
         if model is None:
             decision = get_decider(decider or cfg.decider, cfg)
@@ -1004,7 +1011,7 @@ class Session:
             tasks=self.tasks,
             gate=WireGate(self, decision),
             printer=lambda _: None,
-            pointer=None if guide else self.pointer(),  # the pointer lane clicks: never in Guide
+            pointer=None if guide or not pointer else self.pointer(),  # the pointer lane clicks: never in Guide
             elements=self.elements if self.target_app and not self.local else None,
             app_notes=AppNotes.in_data_dir(cfg.data_dir) if self.app_notes and getattr(cfg, "data_dir", "") else None,
             telemetry=self.telemetry,
@@ -1711,7 +1718,35 @@ class Session:
                     await self.warming
             await self.stop(False)
 
+    def no_api_decider(self) -> str:
+        """The safety checker for an MCP no-API `act`: the user's own when it
+        bills no API key, else the offline 'local' checker (the gate's floor)."""
+        return self.cfg.decider if egress.no_api_billing("decider", self.cfg.decider, self.cfg) else "local"
+
+    def refuse_api_billing(self, kind: str, spec: str) -> None:
+        """ValueError, in words another agent can act on, when `spec` would
+        bill an API key in MCP no-API mode."""
+        if egress.no_api_billing(kind, spec, self.cfg):
+            return
+        vendor = split_spec(spec)[0] or spec
+        what = "plan this task" if kind == "provider" else "answer screen questions"
+        log(f"refused MCP no-API {kind}: {vendor}")
+        raise ValueError(
+            f"Freefall would {what} with {vendor}, which is billed to an API key, and this MCP connection "
+            "is set to never use API billing (freefall mcp --no-api). Look at the screen with freefall_observe "
+            "and send the steps yourself with freefall_act, or pick the ChatGPT plan or a model on this "
+            "computer in Freefall."
+        )
+
     async def call(self, op, **args):
+        no_api = False
+        if op == NO_API_OP:
+            # MCP no-API mode (freefall connect-claude): Claude plans on the
+            # user's Claude plan; nothing here may add a call billed to an API key.
+            op = args.pop("inner", None)
+            if op not in NO_API_OPS:
+                raise ValueError("unknown operation")
+            no_api = True
         if self.local and op == "run_task":
             self.validate_mode(args.get("mode") or self.mode)
         if self.local and op in ("observe", "run_task", "act", "decide") and not self.capture:
@@ -1744,6 +1779,9 @@ class Session:
                 return dict(
                     jpeg=f.b64(),
                     seq=f.seq,
+                    # The JPEG's size: freefall_act coordinates are pixels in it.
+                    width=f.width,
+                    height=f.height,
                     label=self.status,
                     mode=self.mode,
                     tasks=await self.call("tasks"),
@@ -1778,6 +1816,9 @@ class Session:
                         except ValueError as exc:
                             log(f"refused run_task: {exc}")
                             raise
+                if no_api:
+                    self.refuse_api_billing("provider", args.get("provider") or self.cfg.provider)
+                    self.refuse_api_billing("decider", args.get("decider") or self.cfg.decider)
                 return await self.start(**args, user=False)  # an MCP client, not the user
             case "act":
                 self.idle()
@@ -1785,7 +1826,14 @@ class Session:
 
                 async def act():
                     await self.fresh()
-                    return await self.brain().raw(args["lines"])
+                    if no_api:
+                        # The caller writes the lines: no planner is built (so no
+                        # key is needed), and the gate checks with a checker that
+                        # bills no API key.
+                        b = self.brain(decider=self.no_api_decider(), model=NoModel(), pointer=False)
+                    else:
+                        b = self.brain()
+                    return await b.raw(args["lines"])
 
                 self.job = asyncio.create_task(act())
                 try:
@@ -1800,6 +1848,8 @@ class Session:
                 # The newest frames go to the decider's model: the menu bar
                 # shows Thinking meanwhile, not idle (#108). A running task
                 # keeps its own label.
+                if no_api:
+                    self.refuse_api_billing("decider", self.cfg.decider)
                 before = self.status
                 thinking = before == "Listening"
                 if thinking:

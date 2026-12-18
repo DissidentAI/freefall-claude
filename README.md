@@ -165,6 +165,7 @@ flowchart LR
 - **Live mode (preview).** An always-on voice and screen session: one realtime model hears you, watches the screen and acts through tools while you talk. See [Live mode](#live-mode-preview).
 - **Six clocks.** Every action logs observation, transport, inference, dispatch, app response and feedback time to local JSONL. `freefall replay` prints the table; `freefall bench` measures capture and provider latency.
 - **MCP server.** `freefall mcp` lets other agents (Claude Code, Codex, Cursor) watch the screen, start tasks and send commands through the same safety gate. See [Use it from other agents](#use-it-from-other-agents-mcp).
+- **Your Claude plan, no API key.** Claude Desktop or Claude Code drives Freefall on your own Claude plan (`freefall connect-claude`). See [Use your Claude plan](#use-your-claude-plan-claude-desktop-or-claude-code-no-api-key).
 - **Brain server.** `freefall serve` runs the planner, decision model, safety gate and task list behind a local WebSocket. The macOS app streams frames and audio to it.
 - **Out of your way.** The app acts in Background mode by default and asks only before sending, deleting, paying or entering a password. Esc twice stops everything. The command line stays dry-run unless you pass `--live`. See [Safety](#safety).
 
@@ -342,6 +343,32 @@ Swift tests run offline (no capture, no microphone, no posted input; one test st
 cd app && ./scripts/test.sh                # use this rather than plain `swift test` with only the Command Line Tools
 ```
 
+## Use your Claude plan (Claude Desktop or Claude Code), no API key
+
+Freefall can be driven by Claude on your own Claude Pro, Max or Ultra plan, with no Anthropic API key and nothing billed per request. Claude plans; Freefall looks at the screen, checks every step with its safety gate and acts in the mode you picked.
+
+It works this way round, and not as a "Sign in with Claude" model inside Freefall, because Anthropic's terms let only Anthropic's own apps use a Claude plan: other apps may not offer Claude.ai sign-in or route requests through Free, Pro, Max or Ultra credentials ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). Freefall never signs in to Claude, never reads Claude's sign-in files and never runs Claude as its own planner. You sign in inside Claude Desktop or Claude Code, and Claude calls Freefall's MCP tools, which is ordinary use of Anthropic's apps.
+
+1. Install and sign in to Claude Desktop, or Claude Code (`claude auth login` in Terminal), with your Claude plan.
+2. In Freefall: Settings > Models > Use my Claude plan > **Connect** next to Claude Code or Claude Desktop. From a terminal:
+
+   ```bash
+   freefall connect-claude              # report only: what is installed, signed in and connected
+   freefall connect-claude --code       # Claude Code: claude mcp add-json --scope user freefall ...
+   freefall connect-claude --desktop    # Claude Desktop: adds freefall to its MCP config, keeps a .bak copy
+   ```
+
+   Quit and reopen Claude Desktop afterwards. `--replace` replaces another `freefall` entry. On Windows, `--code` cannot check who owns the `claude` program yet and reports it as not found: use `--desktop`, or run `claude mcp add-json --scope user freefall '<entry>'` yourself with the entry `freefall connect-claude` prints.
+3. Ask Claude, for example: "Use Freefall to open Safari and search for flights to Lisbon."
+
+What to know:
+
+- **No API billing, enforced.** The server is registered as `freefall mcp --no-api`. Claude writes the command lines; Freefall builds no planner for them, and its safety checker is your own if it needs no key, else the offline `local` checker. `freefall_run_task` and `freefall_decide` are refused when Freefall's own model or checker would bill an API key (they work with the ChatGPT plan or a model on this computer). A Freefall brain older than this mode refuses the calls instead of running them unchecked.
+- **Safety is unchanged.** Every line goes through the same gate as Freefall's own planner: risky steps ask you in the Freefall app, a "no" comes back to Claude as denied, Drive needs your consent in the app, and Esc twice stops everything. The pointer lane (`freefall_point`) is left out in this mode.
+- **What leaves your computer.** Each `freefall_observe` sends one screenshot to Claude's app, which sends it to Anthropic under your Claude plan. Freefall itself sends nothing.
+- **Freefall's own model.** Push to talk in Freefall still uses the model picked in Freefall. Pick the ChatGPT plan or a local model to keep everything key-free; while it is the Demo model, Freefall keeps the session in dry run, so Claude's steps are only simulated. With the ChatGPT plan selected, both work side by side: talk to Freefall for ChatGPT, ask Claude Desktop or Claude Code for Claude.
+- **Speed.** Freefall's own part is small: the server starts in about 0.4 s once per Claude session, and each `freefall_observe` or `freefall_act` takes a few milliseconds before the app captures or acts (`scripts/bench_mcp_overhead.py`, raw run in [`benchmarks/mcp/no-api-overhead.json`](benchmarks/mcp/no-api-overhead.json), measured on Linux without a model). The model time is Claude's: each step is a whole Claude turn (look, then act), where Freefall's own streaming planner, with the ChatGPT plan for example, starts acting on the first line the model writes. Use Claude for longer tasks; use Freefall's push to talk for quick commands.
+
 ## Use it from other agents (MCP)
 
 `freefall mcp` serves MCP over stdio. For HTTP, set `FREEFALL_MCP_TOKEN` to a random secret generated with `openssl rand -hex 32`, start `freefall mcp --http 127.0.0.1:8766`, and send `Authorization: Bearer <token>` on every request to `http://127.0.0.1:8766/mcp`. Put your provider keys in the environment the server starts in. If a client cannot find `freefall`, use the full path from `command -v freefall`.
@@ -370,12 +397,13 @@ Tools:
 
 | Tool | What it does |
 |---|---|
-| `freefall_observe` | Latest screen frame plus label, mode and tasks |
+| `freefall_guide` | The command grammar and rules for `freefall_act` on this computer |
+| `freefall_observe` | Latest screen frame plus its width and height, label, mode and tasks |
 | `freefall_run_task` | Start a task (`text`, `mode`, optional `provider` and `decider`); returns a task id |
 | `freefall_task_status`, `freefall_tasks` | Follow one task or list them |
 | `freefall_act` | Send command lines, validated and passed through the safety gate |
 | `freefall_decide` | Ask the decision model typed questions about the current frame |
-| `freefall_point` | Hand one mouse step (`Click the "Apply" button`) to the optional pointer lane |
+| `freefall_point` | Hand one mouse step (`Click the "Apply" button`) to the optional pointer lane (not in `--no-api` mode) |
 | `freefall_stop` | Stop the planner and cancel pending commands |
 | `freefall_set_mode` | Switch between `dry-run`, `background`, `drive` and `guide` while idle |
 
@@ -511,6 +539,7 @@ The Windows and Linux previews do the same in the terminal. A run with `--text` 
 | Live model (Google by default, or OpenAI) | Voice and screen | While Live is on: about 1 frame a second while you talk |
 | DeepSeek, if it is your model, no OpenAI key is saved and no speech model on this Mac is selected | Push-to-talk audio | Per push to talk |
 | OpenAI, if its key is saved | Push-to-talk audio, unless a speech model on this Mac is selected; the action and frame for the safety check | Per push to talk; per click or typed text |
+| Anthropic, through Claude Desktop or Claude Code, if you connected Claude ([Use your Claude plan](#use-your-claude-plan-claude-desktop-or-claude-code-no-api-key)) | The screenshot Claude asks for, its size, the mode and task list | Each time Claude calls `freefall_observe` |
 
 A local model keeps it all on your Mac. Settings > Privacy switches between the whole screen and Private mode.
 
