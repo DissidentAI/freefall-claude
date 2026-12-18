@@ -1,4 +1,4 @@
-"""freefall run | doctor | replay | bench | serve | mcp | update"""
+"""freefall run | doctor | replay | bench | serve | mcp | connect-claude | update"""
 
 from __future__ import annotations
 
@@ -1576,7 +1576,22 @@ def build_parser() -> argparse.ArgumentParser:
     speech.set_defaults(func=cmd_speech_model)
     mcp = sub.add_parser("mcp", help="expose local brain tools over stdio or HTTP")
     mcp.add_argument("--http", metavar="127.0.0.1:8766")
+    mcp.add_argument(
+        "--no-api",
+        action="store_true",
+        help="never plan or judge with a model billed to an API key: the MCP client (Claude Desktop, "
+        "Claude Code) plans every step; run_task and decide work only with a model that needs no key",
+    )
     mcp.set_defaults(func=cmd_mcp)
+    cc = sub.add_parser(
+        "connect-claude",
+        help="let Claude Desktop or Claude Code drive Freefall on your Claude plan (no API key)",
+    )
+    cc.add_argument("--code", action="store_true", help="register Freefall with Claude Code (user scope)")
+    cc.add_argument("--desktop", action="store_true", help="add Freefall to Claude Desktop's MCP config")
+    cc.add_argument("--replace", action="store_true", help="replace an existing freefall entry")
+    cc.add_argument("--json", action="store_true", help="one JSON object (Freefall.app reads it)")
+    cc.set_defaults(func=cmd_connect_claude)
     from .update import add_parser as add_update_parser
 
     add_update_parser(sub)  # freefall update check|download (design: src/freefall/update.py)
@@ -1926,7 +1941,13 @@ def cmd_speech_model(args):
 def cmd_mcp(args):
     from .mcp import run
 
-    run(args.http)
+    run(args.http, no_api=args.no_api)
+
+
+def cmd_connect_claude(args):
+    from .connect_claude import main as connect
+
+    return connect(args)
 
 
 def main(argv: list[str] | None = None) -> int:

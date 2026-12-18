@@ -152,3 +152,27 @@ def check(kind: str, spec: object, cfg: Config) -> str:
         f"{kind} {spec!r} is not allowed: a caller can choose only {', '.join(repr(a) for a in allowed)}"
         f" (add others to {setting} in your config) or one that stays on this computer"
     )
+
+
+# Planners that run on the user's own subscription through that vendor's own
+# CLI, never on an API key (providers/chatgpt.py: the ChatGPT plan via Codex).
+PLAN_PROVIDERS = frozenset({"chatgpt", "codex"})
+
+
+def no_api_billing(kind: str, spec: str, cfg: Config) -> bool:
+    """True when `spec` can run with no API key and no per-request API
+    billing: a model or checker on this computer (is_local), or, for a planner,
+    the user's ChatGPT plan through their own Codex CLI.
+
+    Used by the MCP server's no-API mode (`freefall mcp --no-api`, the mode
+    `freefall connect-claude` sets up): Claude Desktop or Claude Code plans on
+    the user's Claude plan, and Freefall must not add a call billed to an API
+    key on its own. A hosted OpenAI-compatible server is not counted, even
+    without a key: it may bill per request.
+    """
+    if not isinstance(spec, str) or not spec.strip():
+        return False
+    vendor, _ = split_spec(spec.strip())
+    if kind == "provider" and vendor in PLAN_PROVIDERS:
+        return True
+    return is_local(kind, spec.strip(), cfg)
