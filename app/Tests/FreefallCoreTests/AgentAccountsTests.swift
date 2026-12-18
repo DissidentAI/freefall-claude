@@ -148,11 +148,11 @@ import Testing
         #expect(AgentCLI.antigravity.classify(exitCode: 2, output: "") == .signedOut)
     }
 
-    @Test func claudeDrivesFreefallItIsNeverFreefallsModel() {
+    @Test func claudeLeadsToTheClaudePlanWhereClaudeDrivesFreefall() {
         // Anthropic does not let other apps route requests through a Claude
-        // plan: Claude drives Freefall over MCP instead (ClaudeConnect).
-        #expect(AgentCLI.claude.route == .connectClaude)
-        #expect(AgentCLI.claude.buttonTitle == "Connect Claude")
+        // plan: with the Claude plan, Claude drives Freefall over MCP (ClaudeConnect).
+        #expect(AgentCLI.claude.route == .provider(ClaudeConnect.providerName))
+        #expect(AgentCLI.claude.buttonTitle == "Use Claude")
         #expect(AgentCLI.claude.cardLine.contains("No API key"))
         #expect(AgentCLI.codex.route == .provider(ChatGPTPlan.providerName))
         #expect(AgentCLI.antigravity.route == .manual("Gemini"))

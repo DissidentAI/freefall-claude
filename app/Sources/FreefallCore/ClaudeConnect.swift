@@ -13,6 +13,24 @@ import Foundation
 /// (`freefall mcp --no-api`). Freefall then looks at the screen and runs
 /// Claude's lines through its safety gate, in the mode picked in the app.
 public enum ClaudeConnect {
+    /// The name in the provider list (BrainLaunch.providers) and in UserDefaults.
+    /// With it selected, Freefall's own planner is `claude-plan:` in the brain
+    /// (src/freefall/providers/claude_plan.py): it calls no model and sends
+    /// nothing, Claude plans in its own app, and the session is not held in dry
+    /// run as with the Demo model. Instant commands still run from push to talk.
+    public static let providerName = "Claude plan"
+
+    /// Where Claude Desktop is usually installed on a Mac.
+    public static func desktopAppPaths(home: String) -> [String] {
+        ["/Applications/Claude.app", home + "/Applications/Claude.app"]
+    }
+
+    /// Claude Desktop is installed (it can only be used signed in, so this counts as a Claude sign-in).
+    public static func desktopInstalled(home: String = NSHomeDirectory(),
+                                        exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Bool {
+        desktopAppPaths(home: home).contains(where: exists)
+    }
+
     public enum Target: String, CaseIterable, Sendable {
         case code, desktop
 
@@ -57,11 +75,14 @@ public enum ClaudeConnect {
         /// `claude auth status` said signed in (accounts.py's category).
         public var codeSignedIn: Bool
         public var desktop: Outcome
+        /// Claude Desktop is installed.
+        public var desktopApp: Bool
 
-        public init(code: Outcome, codeSignedIn: Bool, desktop: Outcome) {
+        public init(code: Outcome, codeSignedIn: Bool, desktop: Outcome, desktopApp: Bool = false) {
             self.code = code
             self.codeSignedIn = codeSignedIn
             self.desktop = desktop
+            self.desktopApp = desktopApp
         }
 
         public func outcome(_ target: Target) -> Outcome { target == .code ? code : desktop }
@@ -87,7 +108,7 @@ public enum ClaudeConnect {
               let code = obj[Target.code.key] as? [String: Any],
               let desktop = obj[Target.desktop.key] as? [String: Any] else { return nil }
         return Status(code: outcome(code["freefall"]), codeSignedIn: (code["signed_in"] as? String) == "signed-in",
-                      desktop: outcome(desktop["freefall"]))
+                      desktop: outcome(desktop["freefall"]), desktopApp: (desktop["app"] as? String) == "found")
     }
 
     /// The outcome per target set up, or the command's error sentence.

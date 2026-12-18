@@ -154,9 +154,11 @@ def check(kind: str, spec: object, cfg: Config) -> str:
     )
 
 
-# Planners that run on the user's own subscription through that vendor's own
-# CLI, never on an API key (providers/chatgpt.py: the ChatGPT plan via Codex).
-PLAN_PROVIDERS = frozenset({"chatgpt", "codex"})
+# Planners that run on the user's own subscription, never on an API key: the
+# ChatGPT plan through the user's Codex CLI (providers/chatgpt.py), and the
+# Claude plan, where Claude drives Freefall over MCP and Freefall's planner
+# calls nothing (providers/claude_plan.py).
+PLAN_PROVIDERS = frozenset({"chatgpt", "codex", "claude-plan"})
 
 
 def no_api_billing(kind: str, spec: str, cfg: Config) -> bool:

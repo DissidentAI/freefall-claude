@@ -81,7 +81,7 @@ git clone https://github.com/walidboulanouar/freefall && cd freefall && make app
 
 Steps for you, in the Freefall window that opens:
 
-1. Pick a model and paste its key, or pick **Demo** (no key) or **Local** (Ollama on this Mac).
+1. Pick a model and paste its key, or use a plan you already have with no key: **Use ChatGPT** (Codex CLI signed in) or **Use Claude** (Claude Desktop or a signed-in Claude Code), or pick **Demo** (no key) or **Local** (Ollama on this Mac).
 2. Read what is sent and to whom, and accept.
 3. Turn on **Freefall** under System Settings > Privacy & Security > Screen & System Audio Recording, then Accessibility (on macOS 27.3 and later this page is called System & App Protection Override), then Microphone. After Screen Recording, choose **Quit & Reopen**.
 4. Hold the talk shortcut (⌃Space by default) and speak, or click the menu bar icon and type.
@@ -350,7 +350,7 @@ Freefall can be driven by Claude on your own Claude Pro, Max or Ultra plan, with
 It works this way round, and not as a "Sign in with Claude" model inside Freefall, because Anthropic's terms let only Anthropic's own apps use a Claude plan: other apps may not offer Claude.ai sign-in or route requests through Free, Pro, Max or Ultra credentials ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). Freefall never signs in to Claude, never reads Claude's sign-in files and never runs Claude as its own planner. You sign in inside Claude Desktop or Claude Code, and Claude calls Freefall's MCP tools, which is ordinary use of Anthropic's apps.
 
 1. Install and sign in to Claude Desktop, or Claude Code (`claude auth login` in Terminal), with your Claude plan.
-2. In Freefall: Settings > Models > Use my Claude plan > **Connect** next to Claude Code or Claude Desktop. From a terminal:
+2. In Freefall, pick the **Claude plan**: during setup, **Use Claude** on the Claude card (shown when Claude Desktop or a signed-in Claude Code is on your Mac), or later Settings > Models > **Use my Claude plan**. Then press **Connect** next to Claude Code or Claude Desktop. From a terminal:
 
    ```bash
    freefall connect-claude              # report only: what is installed, signed in and connected
@@ -366,7 +366,8 @@ What to know:
 - **No API billing, enforced.** The server is registered as `freefall mcp --no-api`. Claude writes the command lines; Freefall builds no planner for them, and its safety checker is your own if it needs no key, else the offline `local` checker. `freefall_run_task` and `freefall_decide` are refused when Freefall's own model or checker would bill an API key (they work with the ChatGPT plan or a model on this computer). A Freefall brain older than this mode refuses the calls instead of running them unchecked.
 - **Safety is unchanged.** Every line goes through the same gate as Freefall's own planner: risky steps ask you in the Freefall app, a "no" comes back to Claude as denied, Drive needs your consent in the app, and Esc twice stops everything. The pointer lane (`freefall_point`) is left out in this mode.
 - **What leaves your computer.** Each `freefall_observe` sends one screenshot to Claude's app, which sends it to Anthropic under your Claude plan. Freefall itself sends nothing.
-- **Freefall's own model.** Push to talk in Freefall still uses the model picked in Freefall. Pick the ChatGPT plan or a local model to keep everything key-free; while it is the Demo model, Freefall keeps the session in dry run, so Claude's steps are only simulated. With the ChatGPT plan selected, both work side by side: talk to Freefall for ChatGPT, ask Claude Desktop or Claude Code for Claude.
+- **The Claude plan as Freefall's model.** With the Claude plan selected, Freefall's own planner calls no model at all (`claude-plan:`): Claude's steps run in the mode you picked (Background, Drive, Guide or Dry-run), push to talk still runs short commands such as "scroll down", and any other request tells you to ask Claude. With the Demo model, Freefall keeps the session in dry run, so Claude's steps are only simulated. You can also keep the ChatGPT plan as Freefall's model: then both work side by side, push to talk for ChatGPT, Claude Desktop or Claude Code for Claude.
+- **Claude models on an API key.** To have Freefall's own streaming planner use Claude, pick **Anthropic** and paste an Anthropic API key (billed per request by Anthropic); a menu next to the model field lists Claude Haiku 5.5, Sonnet 5.5, Opus 5.5 and Fable 5.2.
 - **Speed.** Freefall's own part is small: the server starts in about 0.4 s once per Claude session, and each `freefall_observe` or `freefall_act` takes a few milliseconds before the app captures or acts (`scripts/bench_mcp_overhead.py`, raw run in [`benchmarks/mcp/no-api-overhead.json`](benchmarks/mcp/no-api-overhead.json), measured on Linux without a model). The model time is Claude's: each step is a whole Claude turn (look, then act), where Freefall's own streaming planner, with the ChatGPT plan for example, starts acting on the first line the model writes. Use Claude for longer tasks; use Freefall's push to talk for quick commands.
 
 ## Use it from other agents (MCP)
@@ -422,6 +423,7 @@ Run `freefall serve` with the app connected and the MCP server drives the app th
 | `openrouter:<model id>` | any model on OpenRouter, e.g. `openrouter:anthropic/claude-haiku-5.5` |
 | `deepseek:<model>` | DeepSeek Chat Completions, streamed with thinking off, e.g. `deepseek:deepseek-flash` (`deepseek-v4-pro` cannot read images) |
 | `ollama:<model>`, `lmstudio:<model>`, `vllm:<model>`, `openai-compatible:<model>` | local or self-hosted servers |
+| `claude-plan:` | your Claude plan, no API key: Claude Desktop or Claude Code drives Freefall over MCP and Freefall's own planner calls no model ([Use your Claude plan](#use-your-claude-plan-claude-desktop-or-claude-code-no-api-key)). In the app: Settings > Models > Use my Claude plan |
 | `chatgpt:` or `chatgpt:<model>` | your ChatGPT plan, no API key: runs the Codex CLI you installed and signed in with (`codex login`), locked down (no shell, apps, web search or MCP servers, read-only, ephemeral) to one tool that returns command lines. In the app: Settings > Models > Use my ChatGPT plan |
 
 Decision models (`--decider`): `openai:gpt-6-luna` (OpenAI Decisions API), `structured:<provider string>` (JSON answers from any provider above), `jev` (TypeSafe), `jev:openrouter:typesafe/jev-1.14` (Jev through OpenRouter's Decisions API, same OpenRouter key as the planner), `nemotron` (NVIDIA Nemotron 3.5 Decision 8B on your own vLLM or SGLang server, no key, text only: frames are not sent, the safety gate keeps its offline check as a floor, a malformed or empty reply asks instead of running, and Live mode's `check` tool and MCP `decide` do not work; `FREEFALL_NEMOTRON_BASE_URL`, default `http://127.0.0.1:8000/v1`), `local` (offline heuristics, used when no key is set).

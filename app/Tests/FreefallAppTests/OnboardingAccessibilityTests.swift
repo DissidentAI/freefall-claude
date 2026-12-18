@@ -138,10 +138,13 @@ let expectedLabels: [OnboardingStep: [String]] = [
     #expect(!labels.contains("Use ChatGPT"))
     #expect(labels.contains("No signed-in agent found on this Mac. Set one up below."))
     #expect(labels.contains("OpenAI API key") && labels.contains("Check and save key"))
-    // A Claude sign-in leads to Claude driving Freefall over MCP, never to
-    // Freefall planning with the Claude plan.
+    // A Claude sign-in (Claude Code, or Claude Desktop on this Mac) offers the
+    // Claude plan, where Claude drives Freefall over MCP.
     state.agentAccounts = [.codex: .missing, .claude: .signedIn, .antigravity: .missing]
     labels = await spoken(.agent, state).map(\.label)
-    #expect(labels.contains("Connect Claude"))
-    #expect(!labels.contains { $0.hasPrefix("Use Claude") })
+    #expect(labels.contains("Use Claude"))
+    // No Claude at all: the page says how to get it.
+    state.agentAccounts = [.codex: .signedIn, .claude: .missing, .antigravity: .missing]
+    labels = await spoken(.agent, state).map(\.label)
+    #expect(labels.contains { $0.hasPrefix("Have a Claude plan?") })
 }

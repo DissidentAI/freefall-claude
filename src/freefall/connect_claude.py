@@ -163,6 +163,23 @@ def desktop_config_path(
     return None
 
 
+def desktop_app_paths(
+    platform: str = sys.platform, home: Path | None = None, env: Mapping[str, str] | None = None
+) -> list[Path]:
+    """Where Claude Desktop is usually installed (empty where there is none)."""
+    home = home or Path.home()
+    env = os.environ if env is None else env
+    if platform == "darwin":
+        return [Path("/Applications/Claude.app"), home / "Applications/Claude.app"]
+    if platform == "win32" and env.get("LOCALAPPDATA"):
+        return [Path(env["LOCALAPPDATA"]) / "AnthropicClaude" / "claude.exe"]
+    return []
+
+
+def desktop_installed(paths: list[Path]) -> bool:
+    return any(p.exists() for p in paths)
+
+
 def desktop_state(path: Path | None, entry: dict) -> str:
     """present (same entry), different (another freefall entry), missing, invalid-config or unsupported."""
     if path is None:
@@ -262,7 +279,11 @@ def report(code: ClaudeCode, desktop: Path | None, entry: dict) -> dict:
             "signed_in": signed,
             "freefall": NO_CLI if not code.exe else (PRESENT if reg else MISSING if reg is False else FAILED),
         },
-        "claude_desktop": {"config": str(desktop) if desktop else None, "freefall": desktop_state(desktop, entry)},
+        "claude_desktop": {
+            "app": "found" if desktop_installed(desktop_app_paths()) else "missing",
+            "config": str(desktop) if desktop else None,
+            "freefall": desktop_state(desktop, entry),
+        },
         "server": entry,
     }
 
@@ -293,8 +314,10 @@ def main(args) -> int:
             + (f"; Freefall {WORDS[cc['freefall']]}" if cc["cli"] == "found" else "")
         )
         desk = state["claude_desktop"]["freefall"]
+        app = "" if state["claude_desktop"]["app"] == "found" else "not installed (claude.ai/download); "
         print(
-            "Claude Desktop: " + ("not available on this system" if desk == UNSUPPORTED else f"Freefall {WORDS[desk]}")
+            "Claude Desktop: "
+            + ("not available on this system" if desk == UNSUPPORTED else f"{app}Freefall {WORDS[desk]}")
         )
         print("\nSet up: freefall connect-claude --code   (Claude Code)")
         print("        freefall connect-claude --desktop  (Claude Desktop, then quit and reopen it)")
