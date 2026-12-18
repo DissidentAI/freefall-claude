@@ -50,4 +50,52 @@ import Testing
         #expect(ClaudeConnect.explainer.contains("no API key"))
         #expect(ClaudeConnect.explainer.contains("Anthropic"))
     }
+
+    @Test func readsWhetherClaudeDesktopIsInstalled() {
+        let s = ClaudeConnect.status(output: #"{"claude_code": {"freefall": "no-cli"}, "claude_desktop": {"app": "found", "freefall": "missing"}}"#)
+        #expect(s?.desktopApp == true)
+        #expect(ClaudeConnect.desktopInstalled(home: "/home-of-someone", exists: { $0 == "/Applications/Claude.app" }))
+        #expect(ClaudeConnect.desktopInstalled(home: "/home-of-someone", exists: { $0 == "/home-of-someone/Applications/Claude.app" }))
+        #expect(!ClaudeConnect.desktopInstalled(home: "/home-of-someone", exists: { _ in false }))
+    }
+
+    @Test func theClaudePlanIsAProviderThatNeedsNoKeyAndIsNotDryRunOnly() {
+        let p = BrainLaunch.provider(named: ClaudeConnect.providerName)
+        #expect(p.name == ClaudeConnect.providerName && p.vendor == "claude-plan" && p.keyAccount == nil)
+        #expect(!p.scripted)
+        #expect(BrainLaunch.effectiveMode(requested: .background, provider: p.name, driveConsent: false) == .background)
+        #expect(!ModelChoice.needsRealModel(provider: p.name, keySaved: { _ in false }))
+        #expect(BrainLaunch.spec(provider: p.name, model: p.defaultModel) == "claude-plan:default")
+        // Claude's app sends the screenshots Claude asks for to Anthropic.
+        #expect(Disclosure.company(vendor: "claude-plan") == "Anthropic")
+    }
+
+    @Test func offeredAndPickedAfterTheChatGPTPlan() {
+        let noKey: (String) -> Bool = { _ in false }
+        #expect(ModelChoice.offer(provider: "Demo", chatgpt: .missing, keySaved: noKey, claude: true)?.provider
+            == ClaudeConnect.providerName)
+        #expect(ModelChoice.offer(provider: "Demo", chatgpt: .chatgpt, keySaved: noKey, claude: true)?.provider
+            == ChatGPTPlan.providerName)
+        #expect(ModelChoice.offer(provider: "Demo", chatgpt: .missing, keySaved: noKey)?.provider == nil)
+        #expect(ModelChoice.firstWorking(keySaved: noKey, chatgpt: .missing, ollamaModels: [], claude: true).provider
+            == ClaudeConnect.providerName)
+        #expect(ModelChoice.firstWorking(keySaved: noKey, chatgpt: .chatgpt, ollamaModels: [], claude: true).provider
+            == ChatGPTPlan.providerName)
+        #expect(ModelChoice.firstWorking(keySaved: noKey, chatgpt: .missing, ollamaModels: []).provider == "Demo")
+    }
+
+    @Test func turningItOffNeverLandsOnDemoOrItself() {
+        #expect(ModelChoice.providerAfterClaudeOff(previous: "OpenAI") == "OpenAI")
+        #expect(ModelChoice.providerAfterClaudeOff(previous: "Demo") == ModelChoice.defaultProvider)
+        #expect(ModelChoice.providerAfterClaudeOff(previous: ClaudeConnect.providerName) == ModelChoice.defaultProvider)
+        #expect(ModelChoice.providerAfterClaudeOff(previous: nil) == ModelChoice.defaultProvider)
+    }
+
+    @Test func anthropicGetsAClaudeModelMenu() {
+        let ids = ModelChoice.suggestedModels(provider: "Anthropic").map(\.id)
+        #expect(ids.first == BrainLaunch.provider(named: "Anthropic").defaultModel)
+        #expect(ids.allSatisfy { $0.hasPrefix("claude-") })
+        #expect(ModelChoice.suggestedModels(provider: "OpenAI").isEmpty)
+        #expect(ModelChoice.suggestedModels(provider: ClaudeConnect.providerName).isEmpty)
+    }
 }

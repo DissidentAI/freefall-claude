@@ -129,6 +129,7 @@ def _key_vendor(spec: str) -> str | None:
         "whisper-local",
         "chatgpt",
         "codex",
+        "claude-plan",
         "parakeet",
         "canary",
         "whisper",
@@ -578,7 +579,8 @@ def _model_fixes(
         fixes.append(
             "No model is reachable: no API key in the environment and no local server running. Pick one: "
             "export OPENROUTER_API_KEY=... (one key, many models), start Ollama (ollama serve), or "
-            "use your ChatGPT plan: install the Codex CLI, run codex login, then --provider chatgpt:. "
+            "use your ChatGPT plan: install the Codex CLI, run codex login, then --provider chatgpt:, or let "
+            "Claude drive Freefall on your Claude plan from Claude Desktop or Claude Code (freefall connect-claude). "
             "Using the app instead? Paste the key in Freefall.app > Settings > Models; the app hands it "
             "only to the brain it starts, not to this terminal. To try it with no model at all: "
             "freefall run --provider fake:demo --text hi"

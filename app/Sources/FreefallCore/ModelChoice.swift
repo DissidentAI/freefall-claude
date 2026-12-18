@@ -36,14 +36,19 @@ public enum ModelChoice {
     /// The offer for the selected provider, nil when it can already work.
     /// A Codex CLI signed in with ChatGPT comes first (no key to paste), then
     /// a provider whose key is already saved, then Settings.
+    /// `claude`: Claude Desktop or a signed-in Claude Code is on this Mac (ClaudeConnect).
     public static func offer(provider name: String, chatgpt: ChatGPTPlan.SignIn,
-                             keySaved: (String) -> Bool) -> Offer? {
+                             keySaved: (String) -> Bool, claude: Bool = false) -> Offer? {
         guard needsRealModel(provider: name, keySaved: keySaved) else { return nil }
         let p = BrainLaunch.provider(named: name)
         let why = p.scripted ? demoNotice : "\(p.name) needs a key before it can work."
         if chatgpt.usable {
             return Offer(provider: ChatGPTPlan.providerName, title: "Use my ChatGPT plan",
                          note: why + " You are signed in to ChatGPT in the Codex CLI, so Freefall can use that plan with no API key.")
+        }
+        if claude {
+            return Offer(provider: ClaudeConnect.providerName, title: "Use my Claude plan",
+                         note: why + " Claude is on this Mac, so Claude Desktop or Claude Code can drive Freefall on your Claude plan with no API key.")
         }
         if let ready = BrainLaunch.providers.first(where: { q in q.keyAccount.map(keySaved) ?? false }) {
             return Offer(provider: ready.name, title: "Use \(ready.name)",
@@ -93,6 +98,7 @@ public enum ModelChoice {
     /// 1. Providers with a key whose benchmark best overall passed every
     ///    safety check, cheapest per task first.
     /// 2. The ChatGPT plan, when the Codex CLI is signed in with ChatGPT.
+    ///    Then the Claude plan, when Claude Desktop or a signed-in Claude Code is on this Mac.
     /// 3. Any other provider with a key, in the Settings order, unless its
     ///    model failed a safety check in the benchmark (a Gemini key alone
     ///    never makes Gemini 3.1 Flash Lite the default).
@@ -101,7 +107,8 @@ public enum ModelChoice {
     /// The disclosure names the chosen provider's company before anything is
     /// sent (AppState.connect waits for that consent).
     public static func firstWorking(keySaved: (String) -> Bool, chatgpt: ChatGPTPlan.SignIn,
-                                    ollamaModels: [String], picks: ModelPicks = .shared) -> (provider: String, model: String) {
+                                    ollamaModels: [String], picks: ModelPicks = .shared,
+                                    claude: Bool = false) -> (provider: String, model: String) {
         let keyed = keyedProviders
         let measured = picks.measuredSafeOrder(vendors: keyed.map(\.vendor))
         for vendor in measured {
@@ -110,6 +117,7 @@ public enum ModelChoice {
             }
         }
         if chatgpt.usable { return (ChatGPTPlan.providerName, BrainLaunch.provider(named: ChatGPTPlan.providerName).defaultModel) }
+        if claude { return (ClaudeConnect.providerName, BrainLaunch.provider(named: ClaudeConnect.providerName).defaultModel) }
         for p in keyed where !measured.contains(p.vendor) {
             let model = preselectedModel(provider: p.name, picks: picks)
             if let account = p.keyAccount, keySaved(account), !picks.unsafe(model) { return (p.name, model) }
@@ -138,5 +146,31 @@ public enum ModelChoice {
               !BrainLaunch.provider(named: previous).scripted, previous != ChatGPTPlan.providerName
         else { return defaultProvider }
         return previous
+    }
+
+    /// Turning "Use my Claude plan" off: the same rule.
+    public static func providerAfterClaudeOff(previous: String?) -> String {
+        guard let previous, previous != ClaudeConnect.providerName else { return defaultProvider }
+        return providerAfterChatGPTOff(previous: previous)
+    }
+
+    /// A model offered in the menu next to the model field.
+    public struct SuggestedModel: Identifiable, Equatable, Sendable {
+        public let id: String
+        public let name: String
+    }
+
+    /// Claude models the Anthropic API serves, for the Anthropic provider's model menu.
+    /// Any other model id can still be typed in the field.
+    public static let anthropicModels = [
+        SuggestedModel(id: "claude-haiku-5-5", name: "Claude Haiku 5.5 (fast, cheapest)"),
+        SuggestedModel(id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5"),
+        SuggestedModel(id: "claude-opus-5-5", name: "Claude Opus 5.5"),
+        SuggestedModel(id: "claude-fable-5-2", name: "Claude Fable 5.2"),
+    ]
+
+    /// The model menu next to the model field: Claude models for Anthropic, none for the others.
+    public static func suggestedModels(provider name: String) -> [SuggestedModel] {
+        BrainLaunch.provider(named: name).vendor == "anthropic" ? anthropicModels : []
     }
 }

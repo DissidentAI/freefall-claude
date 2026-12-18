@@ -36,7 +36,7 @@ extension AppState {
     /// (the Demo model, or a provider with no key): the ChatGPT plan when the
     /// Codex CLI is signed in, else a provider whose key is saved, else Settings.
     var modelOffer: ModelChoice.Offer? {
-        ModelChoice.offer(provider: provider, chatgpt: chatgptSignIn, keySaved: keyIsSaved)
+        ModelChoice.offer(provider: provider, chatgpt: chatgptSignIn, keySaved: keyIsSaved, claude: claudeAvailable)
     }
 
     /// The offer's button. Returns false when there is nothing to switch to
@@ -47,6 +47,8 @@ extension AppState {
         guard let name = modelOffer?.provider else { return false }
         if name == ChatGPTPlan.providerName {
             setUseChatGPTPlan(true)
+        } else if name == ClaudeConnect.providerName {
+            setUseClaudePlan(true)
         } else {
             provider = name
             model = ModelChoice.preselectedModel(provider: name)
@@ -247,7 +249,10 @@ extension AppState {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let nvm = (try? FileManager.default.contentsOfDirectory(atPath: home + "/.nvm/versions/node"))?
                 .map { "\(home)/.nvm/versions/node/\($0)/bin" } ?? []
-            let found = AgentAccounts.detect(env: env, home: home, nvmBins: nvm)
+            var detected = AgentAccounts.detect(env: env, home: home, nvmBins: nvm)
+            // Claude Desktop can only be used signed in: on this Mac, it counts as a Claude sign-in.
+            if detected[.claude] != .signedIn, ClaudeConnect.desktopInstalled(home: home) { detected[.claude] = .signedIn }
+            let found = detected
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.agentAccounts = found

@@ -182,11 +182,23 @@ struct SettingsView: View {
                     }.labelsHidden().frame(width: 110)
                     TextField("", text: $state.model).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 130)
                         .onSubmit { state.brainSettingsChanged() }
+                    if !ModelChoice.suggestedModels(provider: state.provider).isEmpty {
+                        Menu("Models") {
+                            ForEach(ModelChoice.suggestedModels(provider: state.provider)) { m in
+                                Button(m.name) {
+                                    state.model = m.id
+                                    state.brainSettingsChanged()
+                                }
+                            }
+                        }
+                        .fixedSize()
+                        .accessibilityHint("Puts a Claude model the Anthropic API serves in the model field")
+                    }
                 }
             }
             ModelPicksNote(provider: state.provider, model: state.model)
             ChatGPTPlanRow(state: state)
-            ClaudePlanRow()
+            ClaudePlanRow(state: state)
         }
     }
 

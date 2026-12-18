@@ -72,15 +72,56 @@ final class ClaudeConnection: ObservableObject {
     }
 }
 
+/// "Use my Claude plan", as "Use my ChatGPT plan": on while the provider is
+/// the Claude plan, which the user picks. The previous provider comes back
+/// when it is turned off (never the Demo model).
+extension AppState {
+    var useClaudePlan: Bool { provider == ClaudeConnect.providerName }
+
+    /// Claude Desktop, or a signed-in Claude Code, is on this Mac.
+    var claudeAvailable: Bool { agentAccounts[.claude] == .signedIn || ClaudeConnect.desktopInstalled() }
+
+    func setUseClaudePlan(_ on: Bool) {
+        guard on != useClaudePlan else { return }
+        providerPickedForMe = false
+        if on {
+            defaults.set(provider, forKey: "providerBeforeClaude")
+            defaults.set(model, forKey: "modelBeforeClaude")
+            provider = ClaudeConnect.providerName
+            model = BrainLaunch.provider(named: provider).defaultModel
+        } else {
+            let before = defaults.string(forKey: "providerBeforeClaude")
+            provider = ModelChoice.providerAfterClaudeOff(previous: before)
+            model = (provider == before ? defaults.string(forKey: "modelBeforeClaude") : nil)
+                ?? ModelChoice.preselectedModel(provider: provider)
+        }
+        brainSettingsChanged()
+    }
+}
+
 /// "Use my Claude plan" in Settings > Models and in onboarding.
 struct ClaudePlanRow: View {
+    @ObservedObject var state: AppState
+    /// Settings shows the on/off switch; onboarding selects with its card instead.
+    var toggle = true
     @StateObject private var connection = ClaudeConnection()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Use my Claude plan").font(.body)
+            if toggle {
+                Toggle(isOn: Binding(get: { state.useClaudePlan }, set: { state.setUseClaudePlan($0) })) {
+                    Text("Use my Claude plan")
+                }
+                .accessibilityHint(ClaudeConnect.explainer)
+            } else {
+                Text("Use my Claude plan").font(.body)
+            }
             Text(ClaudeConnect.explainer).font(T.callout).foregroundStyle(P.ink2)
                 .fixedSize(horizontal: false, vertical: true)
+            if state.useClaudePlan {
+                Text("Freefall's own push to talk now runs short commands only (scroll down, press return). Ask Claude for everything else.")
+                    .font(T.caption).foregroundStyle(P.ink3).fixedSize(horizontal: false, vertical: true)
+            }
             if connection.unavailable {
                 Text("Freefall could not run its brain to check. Open Settings > Brain to see why.")
                     .font(T.caption).foregroundStyle(P.ink3)
@@ -125,6 +166,9 @@ struct ClaudePlanRow: View {
     /// The last setup's result, else what the report says (nothing for "not connected yet").
     func note(_ target: ClaudeConnect.Target, _ outcome: ClaudeConnect.Outcome?) -> String? {
         if let n = connection.notes[target] { return n }
+        if target == .desktop, let s = connection.status, !s.desktopApp, outcome != .unsupported, outcome?.connected != true {
+            return "Claude Desktop is not installed on this Mac. Get it at claude.ai/download and sign in, then Connect."
+        }
         guard let outcome, outcome != .missing else { return nil }
         return outcome.message(target)
     }

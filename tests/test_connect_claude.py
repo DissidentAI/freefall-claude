@@ -237,3 +237,23 @@ def test_cli_failure_exit_code(monkeypatch, capsys):
 def test_importable_real_python():
     assert cc.importable(sys.executable)
     assert not cc.importable(sys.executable, run=lambda argv: SimpleNamespace(returncode=1))
+
+
+def test_claude_desktop_app_is_found_where_it_installs(tmp_path):
+    mac = cc.desktop_app_paths("darwin", tmp_path)
+    assert mac == [Path("/Applications/Claude.app"), tmp_path / "Applications/Claude.app"]
+    assert not cc.desktop_installed([tmp_path / "Applications/Claude.app"])
+    (tmp_path / "Applications/Claude.app").mkdir(parents=True)
+    assert cc.desktop_installed(mac)
+    win = cc.desktop_app_paths("win32", tmp_path, {"LOCALAPPDATA": str(tmp_path)})
+    assert win == [tmp_path / "AnthropicClaude" / "claude.exe"]
+    assert cc.desktop_app_paths("linux", tmp_path) == []
+
+
+def test_the_report_says_whether_claude_desktop_is_installed(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(cc, "desktop_app_paths", lambda: [tmp_path])
+    rc, out = run_main(monkeypatch, capsys, ["--json"], cc.ClaudeCode("/c", FakeClaude()), tmp_path / "c.json")
+    assert json.loads(out)["claude_desktop"]["app"] == "found"
+    monkeypatch.setattr(cc, "desktop_app_paths", lambda: [tmp_path / "nothing"])
+    rc, out = run_main(monkeypatch, capsys, ["--json"], cc.ClaudeCode("/c", FakeClaude()), tmp_path / "c.json")
+    assert json.loads(out)["claude_desktop"]["app"] == "missing"

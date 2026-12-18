@@ -141,14 +141,17 @@ extension OnboardingView {
                 .background(RoundedRectangle(cornerRadius: 14).fill(OB.card))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(OB.line, lineWidth: 1))
             }
-            if claudeOpen {
+            if state.provider == ClaudeConnect.providerName && !isStatic {
+                // Claude plan selected: connect Claude Code or Claude Desktop now.
                 VStack(alignment: .leading, spacing: 6) {
-                    ClaudePlanRow()
-                    Text("Freefall still needs its own model for push to talk: pick one here too. While it is the Demo model, Freefall only simulates Claude's steps (dry run).")
-                        .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                    ClaudePlanRow(state: state, toggle: false)
                 }
                 .padding(14)
                 .background(RoundedRectangle(cornerRadius: 14).fill(OB.card))
+            }
+            if !checkingAccounts, let hint = claudeHint {
+                Text(hint).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                    .obLabel(hint)
             }
             if !checkingAccounts, [.signedOut, .apiKeyOnly].contains(state.agentAccounts[.codex]) || state.chatgptSigningIn != .idle {
                 VStack(alignment: .leading, spacing: 6) {
@@ -159,6 +162,17 @@ extension OnboardingView {
             }
             Text("Freefall only asks each tool whether it is signed in. It never opens their sign-in files.")
                 .font(.caption).foregroundStyle(OB.ink2)
+        }
+    }
+
+    /// How to get the Claude card when it is not there: Claude Code signed out, or no Claude at all.
+    var claudeHint: String? {
+        switch state.agentAccounts[.claude] {
+        case .signedIn?, .checking?, nil: return nil
+        case .signedOut?, .apiKeyOnly?, .unknown?, .timedOut?:
+            return "Claude Code is on this Mac but not signed in. To use your Claude plan, run claude auth login in Terminal (or install Claude Desktop), then Check again."
+        case .missing?:
+            return "Have a Claude plan? Install Claude Desktop (claude.ai/download) and sign in, then Check again: Claude can then drive Freefall with no API key."
         }
     }
 
@@ -174,7 +188,7 @@ extension OnboardingView {
         let selected: Bool = {
             switch cli.route {
             case .provider(let name): return state.provider == name
-            case .manual, .connectClaude: return false
+            case .manual: return false
             }
         }()
         return HStack(spacing: 12) {
@@ -214,8 +228,6 @@ extension OnboardingView {
         case .manual(let name):
             pick(name)
             withAnimation(pageAnimation) { manualOpen = true }
-        case .connectClaude:
-            withAnimation(pageAnimation) { claudeOpen.toggle() }
         }
     }
 
@@ -318,6 +330,18 @@ extension OnboardingView {
                 }
             }
             .obControl("Model name", hint: "The model id for \(chosen.name). The default is fine.")
+            if !isStatic, !ModelChoice.suggestedModels(provider: state.provider).isEmpty {
+                Menu("Claude models") {
+                    ForEach(ModelChoice.suggestedModels(provider: state.provider)) { m in
+                        Button(m.name) {
+                            state.model = m.id
+                            state.applyBrainSettings()
+                        }
+                    }
+                }
+                .fixedSize()
+                .obControl("Claude models", hint: "Puts a Claude model the Anthropic API serves in the model field")
+            }
         }
     }
 

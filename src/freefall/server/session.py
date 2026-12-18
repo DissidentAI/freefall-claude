@@ -214,7 +214,10 @@ def failure_message(result) -> str:
     reason = " ".join(redact(result.error or "").split())
     if result.status == "error":
         model = getattr(result, "failed_model", "")
-        if model:
+        if model.startswith("claude-plan"):
+            # Nothing failed: with the Claude plan, Claude plans in its own app (providers/claude_plan.py).
+            text = reason
+        elif model:
             text = f"Model call failed ({model})" + (f": {reason}" if reason else "")
         else:
             text = "Task failed" + (f": {reason}" if reason else "")

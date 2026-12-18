@@ -94,8 +94,9 @@ CLIS = (
         "claude",
         ("auth", "status"),
         "Claude",
-        "it to drive Freefall over MCP: freefall connect-claude (no API key; Freefall's own "
-        "planner needs an Anthropic API key for Claude)",
+        "the Claude plan: Claude Desktop or Claude Code drives Freefall (in the app: Use my Claude plan; "
+        "terminal: freefall connect-claude), no API key. Claude models as Freefall's own planner need an "
+        "Anthropic API key",
         _classify_claude,
     ),
     AgentCLI(
