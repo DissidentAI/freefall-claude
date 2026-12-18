@@ -12,7 +12,7 @@ This measures Freefall's side only, never a model:
   frame, the gate's offline checker, dry-run. Screen capture and the wait for
   a fresh frame are left out (the app's capture, the same for every planner).
 
-    .venv/bin/python scripts/bench_mcp_overhead.py --runs 200 --out benchmarks/mcp-no-api-overhead.json
+    .venv/bin/python scripts/bench_mcp_overhead.py --runs 200 --out benchmarks/mcp/no-api-overhead.json
 """
 
 from __future__ import annotations

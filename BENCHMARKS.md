@@ -186,20 +186,6 @@ The app-server starts while you are still talking, so the first request does not
 - `answer` answer p50: 2426 ms before, 884 ms now.
 - `click` action p50: 2828 ms before, 1296 ms now.
 
-## Claude driving Freefall over MCP (no-API mode): Freefall's own time
-
-When Claude Desktop or Claude Code drives Freefall on your Claude plan (`freefall connect-claude`, README: Use your Claude plan), each step is one Claude turn that calls `freefall_observe` (the screenshot goes to Claude) and `freefall_act` (Claude's lines go through the safety gate). Claude's own time is not measured here: it runs in Claude's app on your plan, and no model was called. These numbers are what Freefall adds.
-
-`.venv/bin/python scripts/bench_mcp_overhead.py --runs 200 --cold-runs 10`: the no-API server over stdio for the cold start (10 runs); `freefall_observe` and `freefall_act` (`click 640 400`, `type "hello"`) over an in-memory MCP connection to a session with one 1280x800 JPEG (84 kB), dry-run, offline safety checker, 200 runs each. Screen capture and the wait for a fresh frame are left out: they are the app's and the same for every planner. x86_64, Linux 6.18.44-fc-v2836, Python 3.12.3, 2026-12-18. Raw: [`mcp-no-api-overhead.json`](benchmarks/mcp-no-api-overhead.json).
-
-| what | p50 | p95 |
-|---|---:|---:|
-| server start, until its tools are listed (once per Claude session) | 431 ms | 464 ms |
-| `freefall_observe` | 0.5 ms | 0.8 ms |
-| `freefall_act`, two lines | 2.7 ms | 3.6 ms |
-
-Compared with the ChatGPT plan: there Freefall's own streaming planner runs Codex, starts acting on the first line the model writes, and hides Codex's start behind the session opening ("Speed with the Codex planner" above). Over MCP, Freefall's part is a few milliseconds per step, but each step waits for a whole Claude turn (look, then act) in Claude's app, so a task takes more model time than with Freefall's streaming planner. Measured on a Linux container, not on a Mac; the per-call numbers are Python time and move little between machines, the cold start does.
-
 ## Frames to the model on a busy screen
 
 While the planner writes, the brain checks whether a screen change made its plan stale, by asking the safety decider about the new frame. A video, a ticker or an animated ad changes the screen all the time. These runs add an animated banner to the simulated app; the quiet runs check that nothing else moved. Frames to model counts the screenshots handed to any model call per run.
