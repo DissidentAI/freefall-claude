@@ -14,6 +14,10 @@
   <img src="https://img.shields.io/badge/Linux-preview-555555" alt="Linux preview">
 </p>
 
+<p align="center">
+  <a href="https://gist.github.com/DissidentAI/13586888094ffe224583055533c2e876"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=for-the-badge&amp;logo=buymeacoffee&amp;logoColor=black" alt="Buy me a coffee"></a> · <a href="https://github.com/DissidentAI">@DissidentAI</a>
+</p>
+
 <p align="center"><b>The #1 open-source alternative to OpenAI Skydive. Talk, it clicks.</b></p>
 
 <p align="center">
